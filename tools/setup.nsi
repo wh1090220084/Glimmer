@@ -1,13 +1,21 @@
 Unicode True
 RequestExecutionLevel user
 Name "面试导师"
-OutFile "..\Morning-Mentor-Setup.exe"
+!ifdef TEST_INSTALL
+  OutFile "..\.build\SmokeSetup.exe"
+  !define LINKNAME "MorningMentorSmoke"
+  !define APPKEY "MorningMentorSmoke"
+!else
+  OutFile "..\Morning-Mentor-Setup.exe"
+  !define LINKNAME "面试导师"
+  !define APPKEY "MorningMentor"
+!endif
 InstallDir "$LOCALAPPDATA\Programs\Morning-Mentor"
 SetCompressor /SOLID lzma
 Icon "..\src-tauri\icons\icon.ico"
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
-!define REGKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\MorningMentor"
+!define REGKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPKEY}"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
@@ -23,9 +31,9 @@ Section
   IfErrors register done
   register:
     WriteUninstaller "$INSTDIR\Uninstall.exe"
-    CreateShortcut "$SMPROGRAMS\面试导师.lnk" "$INSTDIR\Morning-Mentor.exe"
+    CreateShortcut "$SMPROGRAMS\${LINKNAME}.lnk" "$INSTDIR\Morning-Mentor.exe"
     WriteRegStr HKCU "${REGKEY}" "DisplayName" "面试导师"
-    WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "0.1.0"
+    WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "${APP_VERSION}"
     WriteRegStr HKCU "${REGKEY}" "DisplayIcon" "$INSTDIR\Morning-Mentor.exe"
     WriteRegStr HKCU "${REGKEY}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "${REGKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
@@ -33,7 +41,7 @@ Section
 SectionEnd
 
 Section "Uninstall"
-  Delete "$SMPROGRAMS\面试导师.lnk"
+  Delete "$SMPROGRAMS\${LINKNAME}.lnk"
   Delete "$INSTDIR\Morning-Mentor.exe"
   Delete "$INSTDIR\Uninstall.exe"
   DeleteRegKey HKCU "${REGKEY}"

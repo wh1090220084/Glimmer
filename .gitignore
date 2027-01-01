@@ -13,3 +13,6 @@ src-tauri/gen/
 *.sqlite
 *.db
 /面试导师-*.json
+tools/puppet.js
+*.inp
+/releases/

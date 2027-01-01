@@ -16,7 +16,7 @@ function backupControls(){
 }
 function exportBackup(){
  if(busy)return alert('请等待资料导入完成')
- const data={version:1,...tables(),records:records.filter(r=>!r.score)}
+ const data={version:1,...tables(),cards,study,learning,records:records.filter(r=>!r.score)}
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}))
  a.download=`面试导师-${Date.now()}.json`
@@ -50,11 +50,13 @@ function validateBackup(data){
   if(r.stages)check(Array.isArray(r.stages)&&r.stages.every(text)&&Array.isArray(r.elapsed)&&r.elapsed.every(Number.isFinite))
   if(!orgs.includes(r.company))orgs.push(r.company)
   const {job,mode,who,company,date,time,qs,answers,plan,captions,feedback}=r
-  return {job,mode,who,company,date,time,qs,answers,plan,captions,feedback,voiceFeedback:r.voiceFeedback,stages:r.stages,elapsed:r.elapsed}
+  if(r.difficulty)check(Array.isArray(r.difficulty)&&r.difficulty.every(x=>levels.includes(x)))
+  if(r.voiceRuns)check(Array.isArray(r.voiceRuns)&&r.voiceRuns.every(x=>text(x.id)&&[x.active,x.paused].every(n=>Number.isFinite(n)&&n>=0)&&[x.normal,x.idle].every(n=>n===null||Number.isFinite(n)&&n>=0)))
+  return {job,mode,who,company,date,time,qs,answers,plan,captions,feedback,voiceFeedback:r.voiceFeedback,stages:r.stages,elapsed:r.elapsed,difficulty:r.difficulty,voiceRuns:r.voiceRuns,studyKey:r.studyKey?field(r.studyKey,4096):undefined,reviewed:r.reviewed===true}
  })
  const catalog={}
  for(const kind of [2,3,4])catalog[kind]=files[kind].slice(0,templates[kind]).concat(names[kind])
- const state=JSON.stringify({cfg:{...cfg,resume:0,company:0},companies:orgs,files:catalog,records:history,chosen:[],hashes:[]})
+ const state=JSON.stringify({cfg:{...cfg,resume:0,company:0,roleDocs:{},focus:null},companies:orgs,files:catalog,records:history,chosen:[],hashes:[],cards:checkCards(data.cards??[]),study:readStudy(data.study),learning:readLearning(data.learning)})
  return {state,docs,parts}
 }
 async function previewBackup(file){

@@ -2,7 +2,7 @@ const http=require('node:http'),fs=require('node:fs'),path=require('node:path')
 const {WebSocket,WebSocketServer}=require('ws')
 const root=path.resolve(__dirname,'..')
 const profiles=require(path.join(root,'voice-config.js'))
-const files=new Set(['index.html','backup.js','app.js','portrait.js','style.css','models.js','knowledge.js','voice.js','voice-config.js','qwen.js',
+const files=new Set(['index.html','learning.js','rig.js','tools/puppet.js','cards.js','backup.js','app.js','portrait.js','style.css','models.js','knowledge.js','voice.js','voice-config.js','qwen.js',
  'tools/pdf-reader.js','tools/node_modules/lucide/dist/umd/lucide.min.js','tools/node_modules/sql.js/dist/sql-asm.js','tools/node_modules/fflate/umd/index.js'])
 function bridge(connect=(url,options)=>new WebSocket(url,options)){
  const host=()=>`127.0.0.1:${server.address().port}`

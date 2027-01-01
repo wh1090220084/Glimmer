@@ -1,0 +1,99 @@
+name: Desktop checks and packages
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix tools
+      - run: node tools/prepare.cjs
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - run: node tools/check.cjs dist/index.html
+      - run: node tools/qwen-check.cjs
+
+  package:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            bundle: nsis
+            name: windows-x64
+          - os: ubuntu-22.04
+            bundle: deb
+            name: linux-x64
+          - os: macos-15
+            bundle: dmg
+            name: macos-arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev build-essential
+      - run: npm ci --prefix tools
+      - run: node tools/prepare.cjs
+      - if: runner.os == 'Windows'
+        run: ./tools/package.ps1
+      - if: runner.os == 'Windows'
+        run: ./tools/install-check.ps1
+      - if: runner.os != 'Windows'
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - if: runner.os != 'Windows'
+        run: tools/node_modules/.bin/tauri build --ci --config "$PWD/tools/release.json" --bundles ${{ matrix.bundle }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          if-no-files-found: error
+          path: |
+            Morning-Mentor*.exe
+            src-tauri/target/release/bundle/${{ matrix.bundle }}/*.${{ matrix.bundle }}
+
+  draft:
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+      - name: Create draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir release
+          find packages -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.dmg' \) -exec cp {} release/ \;
+          cd release
+          test -s Morning-Mentor.exe
+          test -s Morning-Mentor-Setup.exe
+          test -s *.deb
+          test -s *.dmg
+          sha256sum *.exe *.deb *.dmg > SHA256SUMS.txt
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Glimmer $TAG" --generate-notes ./*

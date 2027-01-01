@@ -28,7 +28,7 @@ function save(){
  if(storageError)return
  try{
   const value=JSON.stringify({
-   cfg,companies,files,chosen:[...chosen],hashes:[...hashes],
+   cfg,companies,files,chosen:[...chosen],hashes:[...hashes],cards,study,learning,
    records:records.filter(r=>!r.score),active:session
   })
   if(native)persistNative({state:value}).catch(()=>{
@@ -52,6 +52,9 @@ function restore(state){
   data.chosen.forEach(f=>chosen.add(f))
   data.hashes.forEach(h=>hashes.add(h))
   records.unshift(...data.records)
+  cards=checkCards(data.cards??[])
+  study=readStudy(data.study)
+  learning=readLearning(data.learning)
   session=data.active
  }catch{
   storageError=true
@@ -60,7 +63,7 @@ function restore(state){
 }
 async function clearLocal(){
  if(busy){alert('请等待导入完成');return}
- try{await snapshot('readwrite');if(!native)localStorage.removeItem(storageKey)}
+ try{await rigStorage('clear');await snapshot('readwrite');if(!native)localStorage.removeItem(storageKey)}
  catch{alert('无法清除，请检查浏览器存储权限。');return}
  storageError=true
  location.reload()
@@ -76,6 +79,7 @@ function show(heading,html,ok='确定',action='modal.close()'){
  refresh()
 }
 function go(n){
+ releaseRig()
  stopLive()
  cancelRequest()
  modal.close()
@@ -88,9 +92,10 @@ function go(n){
  <div class="profile"><div class="initial">林</div><div><b>林同学</b><br><small>本地演示</small></div></div>`
  main.innerHTML=[home,bank,library,library,library,personPage,historyPage,settings,room,report][page]()
  mountActor()
- if(n===7)main.querySelector('.panel').insertAdjacentHTML('beforeend',backupControls())
- if(n===3)renderIndex()
- if(n===2||n===4)renderAnalysis(n)
+ if(n===7)$('#dataSettings').insertAdjacentHTML('beforeend',backupControls()+updatePanel())
+ if(n===3){renderIndex();renderCards()}
+ if(n===1)main.querySelector('header').insertAdjacentHTML('afterend',dailyPanel())
+ if(n===2||n===4){renderAnalysis(n);renderInsights(n)}
  refresh()
  window.scrollTo(0,0)
  save()
@@ -197,6 +202,7 @@ function library(){
  <div class="row spread"><input id="query" class="grow" placeholder="搜索文件名或正文" oninput="searchLibrary(this.value)">${n===3?btn('相似段落','compareParts()','copy-check')+btn('语义对照','semanticPreview()','layers'):''}${btn('返回面试设置','go(0)','arrow-right')}</div>
  <small>支持文本 PDF、DOCX、TXT、Markdown、CSV、HTML、JSON · 单文件 ≤ 32 MB · 解析正文以明文保存在本机</small>
  <small id="notice" role="status">${busy?'正在导入资料…':''}</small>
+ ${n===3?'<section id="cards" class="panel stack"></section>':''}
  <section class="stage">${files[n].map((f,i)=>libraryRow(n,f,i)).join('')}</section></div>`
 }
 function companyInfo(i){
@@ -218,14 +224,58 @@ function filterRows(s){
  document.querySelectorAll('.item').forEach(x=>x.style.display=x.textContent.toLowerCase().includes(s.toLowerCase())?'':'none')
 }
 function bank(){
- return title('智能题库',btn('开始陪练','cfg.mode=1;go(0)','play','primary'))+`<div class="stack"><input placeholder="搜索题目或参考要点" oninput="filterRows(this.value)"><section class="panel">${questions.map((q,i)=>`<details class="item"><summary>${i+1}. ${q[0]}</summary><p>参考要点：${q[1]}</p></details>`).join('')}</section></div>`
+ return studyBank()
 }
 function personPage(){
  return title(pages[5])+`<div class="layout">${stage()}<section class="panel"><div class="stack"><h2>${mentor()}</h2><p>${people[cfg.who].slice(1,4).join(' · ')}</p>${speed()}${btn('用这位面试官练习','go(0)','arrow-right','primary')}</div></section></div>`
 }
 function speed(){return `<label class="field">系统朗读语速<input type="range" min=".6" max="1.5" step=".1" value="${cfg.speed}" oninput="cfg.speed=+this.value;this.nextElementSibling.value=this.value+'x'"><output>${cfg.speed}x</output></label>`}
+const appVersion=document.querySelector('meta[name="app-version"]').content
+const releaseRepo='wh1090220084/Glimmer'
+function updatePanel(){
+ return `<div class="row between spread"><h2>面试导师 · v${appVersion}</h2>${btn('检查更新','checkRelease(this)','refresh-cw')}</div>
+ <small id="releaseState" role="status">仅手动查询 GitHub 公开版本，不发送个人资料。</small>`
+}
+function newerVersion(tag){
+ if(!/^v(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/.test(tag))throw Error('invalid version')
+ const current=appVersion.split('.').map(Number)
+ const parts=tag.slice(1).split('.').map(Number)
+ for(let i=0;i<3;i++)if(parts[i]!==current[i])return parts[i]>current[i]
+ return false
+}
+async function checkRelease(button){
+ const status=$('#releaseState')
+ const ctrl=new AbortController()
+ const timer=setTimeout(()=>ctrl.abort(),10000)
+ button.disabled=true
+ status.textContent='正在查询 GitHub…'
+ try{
+  const response=await fetch(`https://api.github.com/repos/${releaseRepo}/releases/latest`,{
+   method:'GET',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store',signal:ctrl.signal
+  })
+  if(response.status===404){status.textContent='未找到公开正式版，仓库也可能尚未公开。';return}
+  if(!response.ok)throw Error()
+  const release=await response.json()
+  if(release.draft||release.prerelease||typeof release.tag_name!=='string')throw Error()
+  if(!newerVersion(release.tag_name)){status.textContent='未发现更高的公开正式版本。';return}
+  const url=`https://github.com/${releaseRepo}/releases/tag/${release.tag_name}`
+  status.textContent=`发现 ${release.tag_name}，请先备份资料，再在浏览器中打开：`
+  const link=document.createElement('input')
+  link.readOnly=true
+  link.value=url
+  link.style.width='100%'
+  link.setAttribute('aria-label','发布页地址')
+  link.onclick=()=>link.select()
+  status.append(link)
+ }catch{status.textContent=ctrl.signal.aborted?'查询超时，请稍后重试。':'无法确认新版本，请检查网络或稍后重试。'}
+ finally{clearTimeout(timer);button.disabled=false}
+}
 function settings(){
- return title(pages[7])+`<section class="panel stack">${modelSettings()}<h2>语音与设备</h2><label class="field">默认实时语音服务<select onchange="cfg.voiceProfile=this.value;save()">${profilesMenu()}</select></label>${speed()}<label class="check"><input type="checkbox" ${cfg.voice?'checked':''} onchange="cfg.voice=this.checked">自动朗读问题</label>${btn('设备检测','devices()','headphones')}<h2>隐私</h2><small>本机明文保存资料正文、配置、已提交的回答和点评，不保存录音或原始文件。系统朗读可能使用在线语音。</small>${btn('清除本地数据','askClear()','trash-2','danger')}</section>`
+ return title(pages[7])+`<div class="stack">
+ <section id="languageSettings" class="panel stack">${modelSettings()}</section>
+ <section id="speechSettings" class="panel stack">${speechSettings()}</section>
+ <section class="panel stack"><h2>系统朗读与设备</h2>${speed()}<label class="check"><input type="checkbox" ${cfg.voice?'checked':''} onchange="cfg.voice=this.checked">自动朗读问题</label>${btn('设备检测','devices()','headphones')}</section>
+ <section id="dataSettings" class="panel stack">${privacySettings()}<small>本机明文保存资料正文、配置、已提交的回答和点评，不保存录音或原始文件。系统朗读可能使用在线语音。</small>${btn('清除本地数据','askClear()','trash-2','danger')}</section></div>`
 }
 function clock(s){return [Math.floor(s/60),s%60].map(v=>String(v).padStart(2,'0')).join(':')}
 async function start(){
@@ -247,6 +297,7 @@ async function start(){
  draft.stages=['开场介绍','项目深挖','专业能力','岗位场景','反问与收尾']
  draft.budget=[.10,.34,.26,.20,.10].map(x=>Math.round(draft.limit*x))
  draft.elapsed=[]
+ prepareRounds(draft)
  if(provider?.chat)return previewInterview(draft)
  begin(draft)
 }
@@ -256,14 +307,28 @@ function begin(draft){
  session.turnStart=session.start
  resumeInterview()
 }
+let clockAnchor
 function remaining(){
- return Math.max(0,Math.min(session.limit,session.limit-Math.floor((Date.now()-session.start)/1000)))
+ const now=performance.now()
+ const wall=Date.now()-session.start
+ if(clockAnchor?.record!==session)clockAnchor={record:session,at:now,ms:session.elapsedMs||0}
+ // Wall time covers sleep; monotonic time prevents clock corrections extending a run.
+ clockAnchor.ms=Math.max(0,wall,clockAnchor.ms+Math.max(0,now-clockAnchor.at))
+ clockAnchor.at=now
+ session.elapsedMs=clockAnchor.ms
+ return Math.max(0,Math.min(3600,session.limit)-Math.floor(clockAnchor.ms/1000))
 }
 function resumeInterview(){
+ if(!Number.isFinite(session.limit)||!Number.isFinite(session.start))throw Error('面试时间无效')
+ session.limit=Math.min(3600,Math.max(1,session.limit))
  if(!remaining()){finish();return}
  go(8)
  $('#clock').textContent=clock(remaining())
  updateChat()
+ if(session.draft?.turn===session.answers.length&&cfg.drafts!==false){
+  $('#answer').value=session.draft.text
+  $('#draftState').textContent='已恢复本机草稿'
+ }
  timer=setInterval(()=>{
   const left=remaining()
   if(!left)finish()
@@ -273,9 +338,10 @@ function resumeInterview(){
 function room(){
  return title(session.job,`<span class="pill">${session.ai?'AI 出题':'本地出题'} · 文字作答</span><button class="icon" title="显示或隐藏剩余时间，倒计时不会暂停" onclick="toggleClock(this)">${icon('clock')}<span id="clock">${clock(session.limit)}</span></button>`)+
  `<div class="layout">${stage(true)}<section class="panel chat"><div class="row between"><h2>面试对话</h2><small id="progress"></small></div><div class="log"></div>
- <textarea rows="3" id="answer" placeholder="输入你的回答…" oninput="window.speechSynthesis?.cancel()"></textarea>
+ <textarea rows="3" id="answer" placeholder="输入你的回答…" oninput="editDraft(this)"></textarea>
+ <small id="draftState" role="status"></small>
  <div class="row between">${btn('跳过','answer(true)','','link')}${btn('提交回答','answer(false)','send','primary')}</div></section></div>
- <footer><div class="row spread" id="controls">${btn('实时语音','previewVoice()','audio-lines','primary')}${btn('朗读问题','speak(current()[0])','volume-2')}${btn('打断','window.speechSynthesis?.cancel()','square')}${cfg.mode===1?btn('提示','hint()','lightbulb'):''}</div>${btn('结束面试','confirmEnd()','phone-off','danger')}</footer>`
+ <footer><div class="row spread" id="controls">${btn('实时语音','previewVoice()','audio-lines','primary')}${btn('朗读问题','speak(current()[0])','volume-2')}${btn('打断','window.speechSynthesis?.cancel()','square')}${session.mode===modes[1]?btn('提示','hint()','lightbulb'):''}</div>${btn('结束面试','confirmEnd()','phone-off','danger')}</footer>`
 }
 function toggleClock(button){
  const label=$('#clock')
@@ -289,7 +355,7 @@ function confirmEnd(){
 function questionAt(r,i){return r.plan?.[i]||questions[r.qs[i]]}
 function current(){return questionAt(session,session.answers.length)}
 function enoughTime(r,i){
- if(remaining()<=300)return false
+ if(remaining()<=300||followDepth(r,i)>=3)return false
  if(!r.budget)return true
  const stage=r.stages[i]
  const spent=r.elapsed.reduce((sum,t,j)=>sum+(r.stages[j]===stage?t:0),0)
@@ -299,7 +365,7 @@ function advanceTurn(r){
  const next=r.answers.length
  if(remaining()<=300&&next<r.qs.length-1){
   const count=r.qs.length-next-1
-  for(const key of ['qs','plan','stages','budget'])r[key]?.splice(next,count)
+  for(const key of ['qs','plan','stages','budget','difficulty'])r[key]?.splice(next,count)
  }
  r.turnStart=Date.now()
  save()
@@ -308,13 +374,35 @@ function advanceTurn(r){
 function hint(){show('参考要点',`<p>${escapeText(current()[1])}</p>`)}
 function updateChat(){
  const log=$('.log'),n=session.answers.length
- $('#progress').textContent=`${session.stages?.[n]||''} · 第 ${n+1} / ${session.qs.length} 题`
+ const depth=followDepth(session,n)
+ $('#progress').textContent=`${session.stages?.[n]||''} · 第 ${n+1} / ${session.qs.length} 题${depth?' · 追问 '+depth:''}`
  log.innerHTML=session.qs.slice(0,n+1).map((q,i)=>`<small>${mentor()}</small><p>${escapeText(questionAt(session,i)[0])}</p>${i<n?`<small>我</small><p class="me">${escapeText(session.answers[i]||'已跳过')}</p>`:''}`).join('')
  log.scrollTop=log.scrollHeight
  pose(current()[3]==='follow'?'ask':'listen')
  $('#status').textContent=current()[3]==='follow'?'继续追问':'正在倾听'
  if(cfg.voice)speak(current()[0])
 }
+let draftTimeout
+function editDraft(input){
+ window.speechSynthesis?.cancel()
+ if(cfg.drafts===false||!session)return
+ clearTimeout(draftTimeout)
+ session.draft={turn:session.answers.length,text:input.value}
+ const status=$('#draftState')
+ status.textContent='暂存中…'
+ draftTimeout=setTimeout(async()=>{
+  save()
+  await diskQueue
+  if(status.isConnected&&session?.draft?.text===input.value)status.textContent=storageError?'草稿未保存':input.value?'草稿已暂存到本机':''
+ },450)
+}
+function dropDraft(){
+ clearTimeout(draftTimeout)
+ delete session.draft
+ if($('#draftState'))$('#draftState').textContent=''
+}
+window.addEventListener('pagehide',()=>{if(session?.draft)save()})
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&session?.draft)save()})
 function answer(skip){
  if(pending)return
  if(!remaining()){finish();return}
@@ -323,26 +411,26 @@ function answer(skip){
  window.speechSynthesis?.cancel()
  const i=session.answers.length
  if(session.elapsed)session.elapsed.push(Math.max(0,Math.round((Date.now()-session.turnStart)/1000)))
+ dropDraft()
  session.answers.push(skip?'':input.value.trim());input.value=''
  if(session.answers.length===session.qs.length)finish()
  else {
   save()
   const prev=session.plan[i]
-  if(!skip&&prev[3]!=='follow'&&enoughTime(session,i)){
+  if(!skip&&prev[2]!=='语音专家追问'&&enoughTime(session,i)){
    if(session.ai&&provider?.chat)return followUp(session)
-   if(prev[3]==='project'&&session.stages){
-    const [q,h]=projectProbe(prev[4],session.answers[i])
-    session.plan.splice(i+1,0,[q,h,prev[2],'follow',prev[4]])
-    for(const key of ['qs','stages','budget'])session[key].splice(i+1,0,session[key][i])
-   }
+   if(session.stages)localProbe(session,i)
   }
   advanceTurn(session)
  }
 }
 function finish(){
+ if(!session)return
+ dropDraft()
  stopLive()
  clearInterval(timer)
  session.time=clock(session.limit-remaining())
+ clockAnchor=null
  records.unshift(session);session=null;reportIndex=0;go(9)
 }
 function list(n){
@@ -395,15 +483,18 @@ function drill(index,turn,spoken){
 }
 function report(){
  const r=records[reportIndex]
- return title('面试复盘',btn('返回记录','go(6)','history')+btn('再练一次','retry()','rotate-cw','primary'))+
+ return title('面试复盘',btn('返回记录','go(6)','history')+btn('导出报告','reportOptions()','download')+btn('再练一次','retry()','rotate-cw','primary'))+
  `<div class="stack"><section class="panel stack"><h2>${r.job} · ${escapeText(r.company)}</h2><div class="row spread"><b>${people[r.who][0]}</b>${r.mode}　${r.time}　文字回答 ${r.answers.filter(Boolean).length} / ${r.qs.length} <span class="pill">${r.score?'示例评分 '+r.score:assessment(r).length?'已点评 '+assessment(r).length+' 条':'自主复盘'}</span></div></section>
  ${voiceReport(r)}
+ ${r.voiceRuns?.length?`<section id="usageSummary" class="panel stack">${usageDetails(r)}</section>`:''}
+ ${r.studyKey?studyReview(r):''}
+ ${reviewSchedule(r)}
  ${r.stages?`<section class="panel"><h2>阶段用时</h2><div class="row spread">${[...new Set(r.stages)].map(stage=>`<p>${escapeText(stage)} · ${clock(r.elapsed.reduce((s,t,i)=>s+(r.stages[i]===stage?t:0),0))}</p>`).join('')}</div><small>仅统计已提交和已跳过的文字题目。</small></section>`:''}
  ${reviewPanel(r)}
  <section class="panel"><h2>逐题复盘</h2>${r.qs.map((id,i)=>{
   const [q,h,source,,excerpt]=questionAt(r,i)
   const evidence=excerpt?`<blockquote>${escapeText(excerpt)}</blockquote>`:''
-  return `<details ${i===0?'open':''}><summary>${i+1}. ${escapeText(q)}</summary><p>${escapeText(r.answers[i]??'未进行')||'已跳过'}</p><p class="muted">参考要点：${escapeText(h)}</p>${source?`<small>来源：${escapeText(source)}</small>${evidence}`:''}</details>`
+  return `<details ${i===0?'open':''}><summary>${i+1}. ${escapeText(q)}</summary>${r.difficulty?.[i]?`<small>${escapeText(r.difficulty[i])} · ${escapeText(r.stages[i])}</small>`:''}<p>${escapeText(r.answers[i]??'未进行')||'已跳过'}</p><p class="muted">参考要点：${escapeText(h)}</p>${source?`<small>来源：${escapeText(source)}</small>${evidence}`:''}</details>`
  }).join('')}</section></div>`
 }
 function retry(){

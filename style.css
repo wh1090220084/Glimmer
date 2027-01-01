@@ -157,3 +157,31 @@ dialog footer{flex-wrap:wrap}
 .practiceLine{border-top:1px solid var(--line);padding-top:12px;overflow-wrap:anywhere}
 .practiceLine p{margin:6px 0}
 header select{width:auto;padding-left:12px}
+.bankTools select{width:auto;padding-left:12px}
+.bankTools input{min-width:190px}
+.studyRow summary{line-height:1.9;overflow-wrap:anywhere}
+.studyRow .row{margin:14px 0}
+.studyRow blockquote{border-left:3px solid #d8a07c;margin:12px 0;padding:10px 15px;background:#faf5ee}
+.studyRow p,.studyRow blockquote{overflow-wrap:anywhere}
+#studyTabs button{padding:7px 12px}
+.person canvas{position:absolute;inset:0;margin:auto;height:100%;max-width:100%;object-fit:contain}
+.rigged .person>svg,.rigged .sprite{visibility:hidden}
+#rigOptions select{width:100%;padding-left:10px}
+#rigOptions details{padding:0}
+#rigOptions summary{margin-bottom:12px}
+@media(prefers-reduced-motion:no-preference){
+ .scene:not(.still) .blink{animation:blink 5s infinite,lookAround 9s ease-in-out infinite}
+ .scene:not(.still)[data-pose=listen] .head{animation:acknowledge 7s ease-in-out infinite}
+}
+@keyframes lookAround{0%,32%,45%,78%,100%{translate:0}35%,41%{translate:1.4px .4px}80%,86%{translate:-1.2px 0}}
+@keyframes acknowledge{0%,40%,53%,100%{transform:none}46%{transform:translateY(3px) rotate(-1.2deg)}}
+.daily{margin-bottom:18px}
+.daily progress{accent-color:#75866b;flex:1;min-width:0}
+.daily select{padding:4px 8px;width:auto;height:auto}
+.daily p,.daily b{overflow-wrap:anywhere}
+#paper{display:none}
+@media print{
+ body:has(#paper)>:not(#paper){display:none!important}
+ #paper{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
+ #paper h2{break-after:avoid}
+}

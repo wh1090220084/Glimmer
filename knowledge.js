@@ -102,12 +102,13 @@ async function parseDocument(file,buffer){
  if(!chunks.length)throw Error('未找到文字，扫描件需先 OCR')
  return chunks
 }
-async function ingest(batch){
+async function ingest(batch,replace=false){
  if(busy||!db)return
  busy=true
  const n=page,company=n===4?companies[cfg.company]:'',notice=$('#notice')
+ const filesBefore=new Set(files[n])
  const before=db.export(),added=[],errors=[]
- let dup=0,index=0
+ let dup=0,index=0,updated=0
  try{
   for(const f of batch){
    notice.textContent=`本地解析 ${++index}/${batch.length} · ${f.name}`
@@ -116,19 +117,26 @@ async function ingest(batch){
     const buffer=await f.arrayBuffer()
     const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer))).join('.')
     const key=JSON.stringify([n,company,hash])
-    if(rows('SELECT id FROM docs WHERE digest=?',[key]).length){dup++;continue}
-    const parts=await parseDocument(f,buffer)
     const base=(company?company+' / ':'')+(f.webkitRelativePath||f.name)
     let label=base,k=1
-    while(files[n].slice(0,templates[n]).includes(label)||documentInfo(n,label))label=base+' ('+ ++k+')'
+    const prior=replace&&n===3?documentInfo(n,base):null
+    const identical=rows('SELECT id FROM docs WHERE digest=?',[key])[0]
+    if(identical&&prior&&identical.id!==prior.id)throw Error('与其他文件相同，未覆盖旧内容')
+    if(identical){dup++;continue}
+    const parts=await parseDocument(f,buffer)
+    if(!prior)while(files[n].slice(0,templates[n]).includes(label)||documentInfo(n,label))label=base+' ('+ ++k+')'
     db.run('BEGIN')
     try{
-     db.run('INSERT INTO docs(kind,company,label,digest) VALUES (?,?,?,?)',[n,company,label,key])
-     const id=rows('SELECT last_insert_rowid() id')[0].id
+     if(prior){
+      db.run('DELETE FROM parts WHERE doc=?',[prior.id])
+      db.run('UPDATE docs SET digest=? WHERE id=?',[key,prior.id])
+     }else db.run('INSERT INTO docs(kind,company,label,digest) VALUES (?,?,?,?)',[n,company,label,key])
+     const id=prior?prior.id:rows('SELECT last_insert_rowid() id')[0].id
      const stmt=db.prepare('INSERT INTO parts VALUES (?,?,?,?)')
      try{parts.forEach(([loc,text],i)=>stmt.run([id,i,loc,text]))}finally{stmt.free()}
      db.run('COMMIT')
     }catch(e){db.run('ROLLBACK');throw e}
+    if(prior)updated++
     added.push(label)
    }catch(e){errors.push(`${f.name}：${e.message}`)}
   }
@@ -136,7 +144,7 @@ async function ingest(batch){
   for(const label of added){
    if(!files[n].includes(label))files[n].push(label)
    if(n===2)cfg.resume=files[n].indexOf(label)
-   if(n===3)chosen.add(label)
+   if(n===3&&(!replace||!filesBefore.has(label)))chosen.add(label)
   }
   save()
  }catch(e){
@@ -146,7 +154,7 @@ async function ingest(batch){
   added.length=0
   errors.push(`保存失败：${e.message}`)
  }finally{busy=false}
- const result=`本次导入 ${added.length} 项，内容完全重复 ${dup} 项，失败 ${errors.length} 项。`
+ const result=`本次导入 ${added.length} 项，其中更新 ${added.length?updated:0} 项，内容完全重复 ${dup} 项，失败 ${errors.length} 项。`
  if(page===n){
   go(n)
   $('#notice').textContent=result+' '+errors.slice(0,5).join('；')
@@ -227,7 +235,7 @@ function compareParts(){
 const cachedVectors=new Map()
 let loadedSpace=''
 function indexSpace(){
- return provider?.embed?JSON.stringify(['v1',provider.base,provider.embed]):''
+ return provider?.embed?JSON.stringify([cfg.redact===false?'v1':'masked-v1',provider.embedBase||provider.base,provider.embed]):''
 }
 async function cacheOperation(space,updates=[],clear=false){
  if(native)return native('vector_cache',{space,updates,clear})
@@ -474,8 +482,15 @@ function practicePlan(qs,ranked){
  const seen=new Map()
  for(const kind of [2,4,3]){
   if(kind===3){
-   const best=(ranked??rankKnowledge(jobs[cfg.job])).find(x=>x.body.length>=8&&!/@|1[3-9]\d{9}|电话|邮箱|住址/.test(x.body)&&nearby(vector(x.body),seen).score<.8)
+   const active=cards.length?knowledgeGroups():[]
+   const blocked=new Set(cards.filter(c=>c.kind==='冲突'&&isCurrent(c,active)).flatMap(c=>c.refs.map(x=>x.body)))
+   const best=(ranked??rankKnowledge(jobs[cfg.job])).find(x=>!blocked.has(x.body)&&x.body.length>=8&&!/@|1[3-9]\d{9}|电话|邮箱|住址/.test(x.body)&&nearby(vector(x.body),seen).score<.8)
    if(best){
+    const card=cards.find(c=>c.approved&&c.kind!=='冲突'&&!c.refs.some(x=>blocked.has(x.body))&&c.refs.some(x=>x.body===best.body)&&isCurrent(c,active))
+    if(card){
+     plan[2]=[card.question,card.summary,card.refs.map(x=>x.source).join('；'),null,card.refs.map(x=>x.quote).join('\n')]
+     continue
+    }
     const topic=best.body.slice(0,100)+(best.body.length>100?'…':'')
     plan[2]=[`请用一个具体案例解释「${topic}」，并说明它的适用边界。`,'先解释原理，再给出实践例子和一个不适用的场景。',best.sources.join('；'),null,best.body]
    }

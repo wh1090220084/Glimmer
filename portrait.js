@@ -150,8 +150,10 @@ function mountActor(){
  if(page===5){
   const panel=main.querySelector('.panel .stack')
   panel.lastElementChild.insertAdjacentHTML('beforebegin',actorControls())
+  $('#actorPanel').insertAdjacentHTML('beforeend',rigMenu())
   $('#actorPanel input[type=range]').onchange=save
   refreshSpeakers()
  }
  pose(page===8?'listen':'idle')
+ if(a.inp)mountRig()
 }

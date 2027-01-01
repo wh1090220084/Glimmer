@@ -2,7 +2,18 @@ const fs = require('node:fs')
 const path = require('node:path')
 const {chromium} = require('playwright-core')
 process.chdir(path.resolve(__dirname, '..'))
+const version=require('../src-tauri/tauri.conf.json').version
+const cargoVersion=fs.readFileSync('src-tauri/Cargo.toml','utf8').match(/^version\s*=\s*"([^"]+)"/m)?.[1]
+if(cargoVersion!==version||!fs.readFileSync('index.html','utf8').includes(`name="app-version" content="${version}"`))throw Error('Version mismatch')
+if(process.env.GITHUB_REF_TYPE==='tag'&&process.env.GITHUB_REF_NAME!==`v${version}`)throw Error('Release tag does not match application version')
 const lib = 'tools/node_modules/lucide/dist/umd/lucide.min.js'
+require('esbuild').buildSync({
+ stdin:{resolveDir:__dirname,contents:`
+  import init,{InoxModel} from './node_modules/inochi-avatar/dist/inochi_fox_demo.js'
+  import bytes from 'inochi-avatar/wasm'
+  window.mentorEngine=init({module_or_path:bytes}).then(()=>InoxModel)
+ `},loader:{'.wasm':'binary'},bundle:true,minify:true,format:'iife',outfile:'tools/puppet.js'
+})
 require('esbuild').buildSync({
   stdin:{contents:`import {getDocument} from "pdfjs-dist/build/pdf.mjs";
   import {WorkerMessageHandler} from "pdfjs-dist/build/pdf.worker.mjs";
@@ -10,7 +21,7 @@ require('esbuild').buildSync({
   bundle:true,minify:true,format:'iife',outfile:'tools/pdf-reader.js'
 })
 require('esbuild').buildSync({entryPoints:['tools/bridge.cjs'],bundle:true,platform:'node',outfile:'dist/tools/bridge.cjs'})
-for (const file of ['index.html','backup.js','Start.cmd','app.js','portrait.js','knowledge.js','models.js','voice.js','voice-config.js','qwen.js','style.css',lib,'tools/pdf-reader.js',
+for (const file of ['index.html','learning.js','rig.js','tools/puppet.js','cards.js','backup.js','Start.cmd','app.js','portrait.js','knowledge.js','models.js','voice.js','voice-config.js','qwen.js','style.css',lib,'tools/pdf-reader.js',
  'tools/node_modules/sql.js/dist/sql-asm.js','tools/node_modules/fflate/umd/index.js']) {
   const target = path.join('dist', file)
   fs.mkdirSync(path.dirname(target), {recursive:true})
