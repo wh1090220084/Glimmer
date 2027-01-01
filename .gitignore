@@ -1,0 +1,15 @@
+tools/node_modules/
+dist/
+tools/pdf-reader.js
+src-tauri/target/
+src-tauri/gen/
+.build/
+/Morning-Mentor*.exe
+/Morning-Mentor-Preview.zip
+.env
+.env.*
+!.env.example
+*.sqlite3*
+*.sqlite
+*.db
+/面试导师-*.json
