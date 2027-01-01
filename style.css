@@ -185,3 +185,6 @@ header select{width:auto;padding-left:12px}
  #paper{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
  #paper h2{break-after:avoid}
 }
+.defenseTypes{margin-bottom:18px}
+.defenseTypes .on{border-color:#bf795d;background:#faeae0;color:#913c29}
+#materialState{overflow-wrap:anywhere}

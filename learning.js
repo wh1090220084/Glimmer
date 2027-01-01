@@ -87,7 +87,8 @@ function reportOptions(){
  <small>报告包含题目、文字回答和已有点评，可能涉及个人经历。仅在本机生成。</small></div>`,'导出','exportReport()')
 }
 function reportBlocks(r,speech,source){
- const blocks=[['h1',r.score?'面试复盘 · 示例':'面试复盘'],['p',`${r.date} · ${r.job} · ${r.company} · ${r.mode} · ${r.time}`]]
+ const blocks=[['h1',r.defense?'答辩复盘':r.score?'面试复盘 · 示例':'面试复盘'],['p',`${r.date} · ${r.job} · ${r.company} · ${r.mode} · ${r.time}`]]
+ if(r.defense)blocks.push(['p','评审重点：'+defenses[r.defense].rubric])
  const scores=verifiedReviews(r,false)
  const spoken=speech?verifiedReviews(r,true):[]
  const all=scores.concat(spoken)
@@ -134,7 +135,7 @@ function exportReport(){
  }).join('\n\n'):`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>面试复盘</title><style>body{max-width:780px;margin:3em auto;padding:0 5%;color:#392f30;font:16px/1.8 sans-serif;overflow-wrap:anywhere}h1,h2{color:#8b402e;break-after:avoid}p,blockquote{white-space:pre-wrap}blockquote{border-left:3px solid #c97c60;padding-left:1em;margin-left:0}</style><body>${html}</body></html>`
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob(['\ufeff',text],{type:md?'text/markdown;charset=utf-8':'text/html;charset=utf-8'}))
- a.download=`面试复盘-${localDay()}-${Date.now()}.${format}`
+ a.download=`${blocks[0][1]}-${localDay()}-${Date.now()}.${format}`
  a.click()
  setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }

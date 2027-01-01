@@ -5,6 +5,8 @@ const btn=(label,action,i='',cls='')=>`<button type="button" class="${cls}" titl
 const refresh=()=>window.lucide?.createIcons()
 const pages=['模拟面试','智能题库','我的简历','知识库','目标公司','数字人中心','面试记录','系统设置']
 const icons=['audio-lines','notebook-tabs','file-user','library-big','building-2','contact','history','settings-2']
+pages[10]='模拟答辩'
+icons[10]='presentation'
 const modes=['正式模拟','导师陪练','压力面试'],times=[15,30,45,60]
 const cfg={who:0,mode:0,duration:2,job:0,company:0,resume:0,voice:false,speed:1}
 const jobs=['计算机视觉算法工程师','前端开发工程师','产品经理']
@@ -88,9 +90,18 @@ function go(n){
  document.body.className=n===8?'room':''
  const nav=(ids,group='',cls='')=>`<nav class="${cls}">${group?`<small>${group}</small>`:''}${ids.map(j=>btn(pages[j],`go(${j})`,icons[j],(n===9?6:n)===j?'on':'')).join('')}</nav>`
  $('aside').innerHTML=`<div class="brand"><div class="mark">${icon('sunrise')}</div><span>面试导师</span></div>
- ${nav([0,1])}${nav([2,3,4],'面试准备')}${nav([5,6],'个人中心')}${nav([7],'','bottom')}
+ ${nav([0,10,1])}${nav([2,3,4],'面试准备')}${nav([5,6],'个人中心')}${nav([7],'','bottom')}
  <div class="profile"><div class="initial">林</div><div><b>林同学</b><br><small>本地演示</small></div></div>`
- main.innerHTML=[home,bank,library,library,library,personPage,historyPage,settings,room,report][page]()
+ main.innerHTML=[home,bank,library,library,library,personPage,historyPage,settings,room,report,defensePage][page]()
+ if(n===10||n===8&&session.defense){
+  const spec=defenses[n===10?defenseType:session.defense]
+  $('.shade span').textContent=spec.role
+  if(n===10)$('.glass').lastChild.textContent='评委预览'
+  else{
+   const end=main.querySelector('footer .danger')
+   end.title=end.querySelector('span').textContent='结束答辩'
+  }
+ }
  mountActor()
  if(n===7)$('#dataSettings').insertAdjacentHTML('beforeend',backupControls()+updatePanel())
  if(n===3){renderIndex();renderCards()}
@@ -102,7 +113,7 @@ function go(n){
 }
 function change(key,n){
  cfg[key]=n
- if(page===0||page===5||page===4||page===2)go(page)
+ if([0,2,4,5,10].includes(page))go(page)
 }
 function stage(live=false){
  const p=people[cfg.who]
@@ -113,6 +124,7 @@ function stage(live=false){
  ${live?'':`<div class="people">${people.map((a,i)=>`<button class="${i===cfg.who?'on':''}" onclick="change('who',${i})"><span class="face" style="--bg:${a[4]}">${portrait(i)}</span>${a[0]}</button>`).join('')}</div>`}</section>`
 }
 function speak(text=`你好，我是${mentor()}，今天由我来担任你的面试官。`){
+ if(page===10&&!arguments.length)text=`你好，我是${mentor()}，请先介绍你的答辩主题。`
  const status=$('#status'),old=status.textContent
  if(!window.speechSynthesis){status.textContent='当前设备不支持朗读';return}
  speechSynthesis.cancel()
@@ -350,7 +362,7 @@ function toggleClock(button){
 }
 function confirmEnd(){
  if(live)exitVoice('语音已断开')
- show('结束本场面试？','<p>已提交的回答和已确认的语音字幕将进入复盘，未提交的草稿不会保留。</p>','结束并复盘','finish()')
+ show(session.defense?'结束本场答辩？':'结束本场面试？','<p>已提交的回答和已确认的语音字幕将进入复盘，未提交的草稿不会保留。</p>','结束并复盘','finish()')
 }
 function questionAt(r,i){return r.plan?.[i]||questions[r.qs[i]]}
 function current(){return questionAt(session,session.answers.length)}
@@ -471,6 +483,7 @@ function growth(){
 }
 function drill(index,turn,spoken){
  const r=records[index]
+ if(r.defense)return repeatDefense(r,turn,spoken)
  const x=assessment(r).find(a=>a.index===turn&&a.spoken===spoken)
  if(!x?.question||busy)return
  const job=jobs.indexOf(r.job),company=companies.indexOf(r.company)
@@ -483,9 +496,10 @@ function drill(index,turn,spoken){
 }
 function report(){
  const r=records[reportIndex]
- return title('面试复盘',btn('返回记录','go(6)','history')+btn('导出报告','reportOptions()','download')+btn('再练一次','retry()','rotate-cw','primary'))+
+ return title(r.defense?'答辩复盘':'面试复盘',btn('返回记录','go(6)','history')+btn('导出报告','reportOptions()','download')+btn('再练一次','retry()','rotate-cw','primary'))+
  `<div class="stack"><section class="panel stack"><h2>${r.job} · ${escapeText(r.company)}</h2><div class="row spread"><b>${people[r.who][0]}</b>${r.mode}　${r.time}　文字回答 ${r.answers.filter(Boolean).length} / ${r.qs.length} <span class="pill">${r.score?'示例评分 '+r.score:assessment(r).length?'已点评 '+assessment(r).length+' 条':'自主复盘'}</span></div></section>
  ${voiceReport(r)}
+ ${r.defense?`<section class="panel"><h2>${escapeText(r.subject)}</h2><p>评审重点：${defenses[r.defense].rubric}</p></section>`:''}
  ${r.voiceRuns?.length?`<section id="usageSummary" class="panel stack">${usageDetails(r)}</section>`:''}
  ${r.studyKey?studyReview(r):''}
  ${reviewSchedule(r)}
@@ -499,6 +513,7 @@ function report(){
 }
 function retry(){
  const r=records[reportIndex]
+ if(r.defense)return repeatDefense(r)
  if(r.config){
   const {chosen:selection,...previous}=r.config
   Object.assign(cfg,previous)

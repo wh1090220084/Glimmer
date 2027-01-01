@@ -41,18 +41,21 @@ function validateBackup(data){
  }
  for(const row of parts)check(Array.isArray(row)&&row.length===4&&ids.has(row[0])&&Number.isSafeInteger(row[1])&&text(row[2])&&!/[<>&]/.test(row[2])&&text(row[3]))
  const history=past.map(r=>{
-  check(jobs.includes(r.job)&&modes.includes(r.mode)&&Number.isInteger(r.who)&&people[r.who]&&text(r.company))
+  if(r.defense){
+   check(Object.hasOwn(defenses,r.defense)&&r.job===defenses[r.defense].name&&defenses[r.defense].levels.includes(r.level)&&text(r.subject)&&Array.isArray(r.plan)&&[...modes,'压力答辩'].includes(r.mode))
+  }else check(jobs.includes(r.job)&&modes.includes(r.mode))
+  check(Number.isInteger(r.who)&&people[r.who]&&text(r.company))
   check(text(r.time)&&/^\d+:\d+$/.test(r.time)&&text(r.date)&&!/[<>&]/.test(r.date))
   check(Array.isArray(r.qs)&&r.qs.every(q=>Number.isInteger(q)&&questions[q])&&Array.isArray(r.answers)&&r.answers.every(text))
   if(r.plan)check(Array.isArray(r.plan)&&r.plan.length===r.qs.length&&r.plan.every(q=>Array.isArray(q)&&text(q[0])&&text(q[1])&&(!q[2]||text(q[2]))))
   if(r.captions)check(Array.isArray(r.captions)&&r.captions.every(c=>text(c.text)))
   for(const list of [r.feedback,r.voiceFeedback])if(list)check(Array.isArray(list)&&list.every(f=>Number.isInteger(f.index)&&validMark(f.score)&&text(f.quote)&&text(f.advice)&&(!f.marks||(Array.isArray(f.marks)&&f.marks.length===6&&f.marks.every(n=>n===null||validMark(n))))))
   if(r.stages)check(Array.isArray(r.stages)&&r.stages.every(text)&&Array.isArray(r.elapsed)&&r.elapsed.every(Number.isFinite))
-  if(!orgs.includes(r.company))orgs.push(r.company)
+  if(!r.defense&&!orgs.includes(r.company))orgs.push(r.company)
   const {job,mode,who,company,date,time,qs,answers,plan,captions,feedback}=r
   if(r.difficulty)check(Array.isArray(r.difficulty)&&r.difficulty.every(x=>levels.includes(x)))
   if(r.voiceRuns)check(Array.isArray(r.voiceRuns)&&r.voiceRuns.every(x=>text(x.id)&&[x.active,x.paused].every(n=>Number.isFinite(n)&&n>=0)&&[x.normal,x.idle].every(n=>n===null||Number.isFinite(n)&&n>=0)))
-  return {job,mode,who,company,date,time,qs,answers,plan,captions,feedback,voiceFeedback:r.voiceFeedback,stages:r.stages,elapsed:r.elapsed,difficulty:r.difficulty,voiceRuns:r.voiceRuns,studyKey:r.studyKey?field(r.studyKey,4096):undefined,reviewed:r.reviewed===true}
+  return {job,mode,who,company,date,time,qs,answers,plan,captions,feedback,defense:r.defense,level:r.level,subject:r.subject,voiceFeedback:r.voiceFeedback,stages:r.stages,elapsed:r.elapsed,difficulty:r.difficulty,voiceRuns:r.voiceRuns,studyKey:r.studyKey?field(r.studyKey,4096):undefined,reviewed:r.reviewed===true}
  })
  const catalog={}
  for(const kind of [2,3,4])catalog[kind]=files[kind].slice(0,templates[kind]).concat(names[kind])

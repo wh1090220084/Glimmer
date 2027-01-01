@@ -1,6 +1,6 @@
 {
   "productName": "面试导师",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "identifier": "app.morning.interviewmentor",
   "build": {
     "frontendDist": "../dist",

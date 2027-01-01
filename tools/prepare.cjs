@@ -21,7 +21,7 @@ require('esbuild').buildSync({
   bundle:true,minify:true,format:'iife',outfile:'tools/pdf-reader.js'
 })
 require('esbuild').buildSync({entryPoints:['tools/bridge.cjs'],bundle:true,platform:'node',outfile:'dist/tools/bridge.cjs'})
-for (const file of ['index.html','learning.js','rig.js','tools/puppet.js','cards.js','backup.js','Start.cmd','app.js','portrait.js','knowledge.js','models.js','voice.js','voice-config.js','qwen.js','style.css',lib,'tools/pdf-reader.js',
+for (const file of ['index.html','defense.js','learning.js','rig.js','tools/puppet.js','cards.js','backup.js','Start.cmd','app.js','portrait.js','knowledge.js','models.js','voice.js','voice-config.js','qwen.js','style.css',lib,'tools/pdf-reader.js',
  'tools/node_modules/sql.js/dist/sql-asm.js','tools/node_modules/fflate/umd/index.js']) {
   const target = path.join('dist', file)
   fs.mkdirSync(path.dirname(target), {recursive:true})
